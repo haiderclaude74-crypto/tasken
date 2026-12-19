@@ -665,7 +665,7 @@ tr.counts-row:hover .counts-open{opacity:1;}
     <div class="modal-footer" style="justify-content:space-between;">
       <button class="btn-secondary" id="cancelImportBtn">إلغاء</button>
       <div style="display:flex;gap:10px;">
-        <button class="btn-gold" id="mergeImportBtn">إضافة الجدد + تعبئة الحقول الفارغة</button>
+        <button class="btn-gold" id="mergeImportBtn">إضافة الجدد + تحديث البيانات</button>
       </div>
     </div>
   </div>
@@ -1180,7 +1180,7 @@ async function runImportAll(file){
         const ks = identityKeys(rec.values); let hit = -1;
         for(const x of ks){ if(index.has(x.k)){ hit = index.get(x.k); break; } }
         if(hit >= 0){
-          const n = fillEmptyFields(base[hit], rec);
+          const n = updateFields(base[hit], rec);
           if(n > 0){ filledT += n; changed.add(base[hit].id); }
           identityKeys(base[hit].values).forEach(x=>{ if(!index.has(x.k)) index.set(x.k, hit); });
         } else {
@@ -1198,7 +1198,7 @@ async function runImportAll(file){
       showToast('تم استيراد ' + doneP + ' من ' + plan.length + ' فصيل...', 'ok');
     }
     renderPlatoonBar();
-    showToast('تم: أُضيف ' + addedT + ' شخص جديد، وعُبِّئت ' + filledT + ' خانة فارغة' + (skipped.length ? ' — تعذر: ' + skipped.join('، ') : ''), skipped.length ? 'error' : 'ok');
+    showToast('تم: أُضيف ' + addedT + ' شخص جديد، وحُدِّثت ' + filledT + ' خانة' + (skipped.length ? ' — تعذر: ' + skipped.join('، ') : ''), skipped.length ? 'error' : 'ok');
   }catch(e){
     console.error(e); showToast('تعذر استيراد الملف — تأكد أنه ملف التصدير الشامل', 'error');
   }finally{
@@ -1781,6 +1781,21 @@ function fillEmptyFields(oldRec, newRec){
   oldRec.values = vals;
   if(!oldRec.photo && newRec.photo){ oldRec.photo = newRec.photo; filled++; }
   return filled;
+}
+
+/* الاسترداد من Excel: يُحدَّث كل حقل تغيّر في الملف (حتى لو كان فيه بيانات قديمة)، وما يُمسح شيء إذا كانت الخانة فارغة في الملف */
+function updateFields(oldRec, newRec){
+  let changed = 0;
+  const vals = (oldRec.values || []).slice();
+  for(let i=1;i<IDX_PHOTO;i++){
+    const o = String(vals[i]==null?'':vals[i]).trim();
+    const n = String(newRec.values[i]==null?'':newRec.values[i]).trim();
+    if(n === '' || n === NA) continue;
+    if(n !== o){ vals[i] = n; changed++; }
+  }
+  oldRec.values = vals;
+  if(newRec.photo && newRec.photo !== oldRec.photo){ oldRec.photo = newRec.photo; changed++; }
+  return changed;
 }
 
 function isRecordComplete(rec){
@@ -2849,7 +2864,7 @@ document.getElementById('importFileInput').addEventListener('change', async (e)=
     }
     importedRecords = parsed;
     document.getElementById('importSummary').textContent =
-      `تم العثور على ${parsed.length} سجل داخل الملف. الأشخاص الجدد (غير المتطابقين برقم الهاتف أو الاسم أو اسم الأم) يُضافون، أما الموجودون مسبقاً فتُعبَّأ حقولهم الفارغة فقط، ولا يُغيَّر ولا يُحذف أي شيء مكتوب.`;
+      `تم العثور على ${parsed.length} سجل داخل الملف. الأشخاص الجدد (غير المتطابقين برقم الهاتف أو الاسم أو اسم الأم) يُضافون، أما الموجودون مسبقاً فتُحدَّث بياناتهم بما في الملف (القديم يُستبدل بالجديد، والفارغ يُعبَّأ)، ولا يُمسح أي شيء إذا كانت الخانة فارغة بالملف.`;
     const withPhotos = parsed.filter(r=>r.photo).length;
     document.getElementById('importHint').textContent =
       withPhotos > 0 ? `(${withPhotos} سجل منهم فيه صورة مرفقة)` : 'الملف لا يحتوي على صور مرفقة (فقط بيانات نصية).';
@@ -2956,7 +2971,7 @@ document.getElementById('mergeImportBtn').addEventListener('click', ()=>{
     let hit = -1;
     for(const x of ks){ if(index.has(x.k)){ hit = index.get(x.k); break; } }
     if(hit >= 0){
-      const n = fillEmptyFields(records[hit], rec);
+      const n = updateFields(records[hit], rec);
       if(n > 0){ updatedPeople++; filledFields += n; } else unchanged++;
       identityKeys(records[hit].values).forEach(x=>{ if(!index.has(x.k)) index.set(x.k, hit); });
     } else {
@@ -2966,9 +2981,9 @@ document.getElementById('mergeImportBtn').addEventListener('click', ()=>{
       added++;
     }
   }
-  saveRecords(); // لا حذف ولا استبدال لأي بيانات موجودة
+  saveRecords(); // تحديث البيانات الموجودة بما في الملف، بدون حذف أي خانة
   renderTable();
-  showToast(`أُضيف ${added} شخص جديد، وعُبِّئت ${filledFields} خانة فارغة عند ${updatedPeople} شخص${unchanged ? '، و'+unchanged+' بلا أي جديد' : ''}`, 'ok');
+  showToast(`أُضيف ${added} شخص جديد، وحُدِّثت ${filledFields} خانة عند ${updatedPeople} شخص${unchanged ? '، و'+unchanged+' بلا أي تغيير' : ''}`, 'ok');
   closeImportModal();
 });
 document.getElementById('importOverlay').addEventListener('click', (e)=>{ if(e.target.id === 'importOverlay') closeImportModal(); });
