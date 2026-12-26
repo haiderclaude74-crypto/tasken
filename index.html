@@ -766,11 +766,13 @@ let records = [];
 var DEFAULT_VALUES = {
   3: '2026',          // تاريخ الانتماء
   4: 'متطوع',         // الصفة بالتحديد
-  6: 'السرية 17',     // مكان العمل الحالي
+  6: 'السرية 12',     // مكان العمل الحالي
   7: 'فرد',           // الوصف الوظيفي
-  8: 'جديد'           // مكان العمل السابق
+  8: 'جديد',          // مكان العمل السابق
+  85: 'موقع الشهيد مختار الشامي',   // المحور: الموقع
+  86: '12',            // المحور: السرية
+  87: 'الكرار'         // المحور: الفصيل
 };
-/* تطبيق القيم الافتراضية على السجلات القديمة مرة واحدة فقط لكل فصيل/جهاز، حتى لا تُمسح التعديلات اللاحقة */
 /* المواليد: يُحفظ ويُعرض السنة فقط (مثلاً 12/3/1995 → 1995) */
 var IDX_BIRTH = 12;
 /* حقول نسبة مئوية (الشخصية: الكارزما، اللباقة): من 25% فما فوق */
@@ -801,17 +803,6 @@ function migrateBirthYearOnce(flagId){
   try{ if(localStorage.getItem(flag)) return; }catch(e){ return; }
   records.forEach(r => {
     if(Array.isArray(r.values) && r.values[IDX_BIRTH] != null) r.values[IDX_BIRTH] = toYearOnly(r.values[IDX_BIRTH]);
-  });
-  try{ localStorage.setItem(flag, '1'); }catch(e){}
-  saveRecords();
-}
-function migrateDefaultsOnce(flagId){
-  if(!flagId || !records.length) return;
-  const flag = 'taskeen_defaults_v1_' + flagId;
-  try{ if(localStorage.getItem(flag)) return; }catch(e){ return; }
-  records.forEach(r => {
-    if(!Array.isArray(r.values)) r.values = [];
-    Object.keys(DEFAULT_VALUES).forEach(k => { r.values[+k] = DEFAULT_VALUES[k]; });
   });
   try{ localStorage.setItem(flag, '1'); }catch(e){}
   saveRecords();
@@ -849,7 +840,6 @@ function loadRecords(){
     const raw = localStorage.getItem(storageKey());
     if(raw) records = JSON.parse(raw) || [];
   }catch(e){ console.error(e); records = []; }
-  migrateDefaultsOnce(storageKey());
   migrateBirthYearOnce(storageKey());
   migrateSocialLinksOnce(storageKey());
 }
@@ -866,7 +856,6 @@ function startRecordsSync(){
     list.sort((a,b)=> (a.ts-b.ts) || (a.id<b.id ? -1 : 1));
     records = list;
     syncMap = new Map(list.map(r=>[r.id, recSig(r)]));
-    migrateDefaultsOnce(activeKey);
     migrateBirthYearOnce(activeKey);
     migrateSocialLinksOnce(activeKey);
     renderTable();
